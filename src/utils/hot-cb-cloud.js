@@ -1,25 +1,36 @@
 const admin = require("firebase-admin");
 
+// 初始化 Admin SDK;失敗回傳 false
+function initAdmin() {
+  if (admin.apps.length > 0) return true;
+  const { getFirebaseAdmin } = require("../../tools/firebase-utils");
+  try {
+    getFirebaseAdmin();
+    return true;
+  } catch (e) {
+    console.warn("[Cloud] Firebase init failed in hot-cb-cloud:", e.message);
+    return false;
+  }
+}
+
+// 該交易日的快照是否已在雲端;初始化失敗回傳 false(照常去抓)
+async function snapshotExists(dateId) {
+  if (!initAdmin()) return false;
+  const doc = await admin
+    .firestore()
+    .collection("hot_cb_snapshots")
+    .doc(dateId)
+    .get();
+  return doc.exists;
+}
+
 /**
  * Hot CB Cloud Service (Backend/Admin version)
  * 負責將爬取到的數據推送到 Firestore
  */
 async function saveSnapshotToCloud(data) {
-  const fs = require("fs");
-  const path = require("path");
-
-  // Initialize Admin SDK if not already initialized
-  if (admin.apps.length === 0) {
-    // Try to use the shared util, relative path from src/utils to tools/
-    const { getFirebaseAdmin } = require("../../tools/firebase-utils");
-    try {
-      getFirebaseAdmin();
-    } catch (e) {
-      console.warn("[Cloud] Firebase init failed in hot-cb-cloud:", e.message);
-      // Fallback: If init fails (e.g. no creds), return null to skip cloud save
-      return null;
-    }
-  }
+  // Firebase 初始化失敗(例如沒有憑證)就回傳 null,跳過雲端寫入
+  if (!initAdmin()) return null;
 
   try {
     const db = admin.firestore();
@@ -97,6 +108,7 @@ async function updateMasterMetadata(items) {
 }
 
 module.exports = {
+  snapshotExists,
   saveSnapshotToCloud,
   updateMasterMetadata,
 };

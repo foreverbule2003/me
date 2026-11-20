@@ -55,6 +55,8 @@
 
 - **櫃買回 403 時重試（2026-11-12 起）**：櫃買偶爾對某台 GitHub 機器回 403（拒絕存取），換到下一次排程的機器通常就恢復。`src/utils/cb-fetcher.js` 遇到 403 每 30 秒重試一次、最多 3 次，仍被擋就直接失敗，錯誤訊息寫「櫃買拒絕連線 (HTTP 403)」；不再把 403 當成那天沒檔、往前翻 10 天，以免誤報成「最近 10 天都抓不到櫃買可轉債報價檔」。
 
+- **這一輪已有快照就不連櫃買（2026-11-20 起）**：`fetch-hot-cb.js --cloud` 開頭先查雲端 `hot_cb_snapshots/{這一輪的日期}`，已存在就以 0 結束、不再抓檔。前一班寫過之後，後面的班次就算被櫃買擋 (403) 也不會發失敗通知；也省掉每班一次的櫃買連線。
+
 兩者皆支援 `workflow_dispatch` 手動補跑。
 
 - **失敗通知（2026-11-06 起）**：任何一步失敗，最後一步用 repo secrets `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID`（與 second-brain 同一個 bot）發 Telegram，附執行紀錄連結；secrets 沒設就略過。訊息內容是主步驟 log（`run.log`）中最後 5 行含 `❌`、`🛑`、`Error` 的錯誤行（2026-11-10 起，原本是固定的「可能是額度用完」），log 有 `RESOURCE_EXHAUSTED` 時另加額度用完的提示。`fetch-cb-history.js` 在 Firestore 額度用完或任一檔寫入失敗時、`fetch-hot-cb.js` 在抓熱門榜失敗、或最後一次排程仍沒有今天的檔時，都會以非 0 結束。專案已停用計費、改用免費額度，額度用完不會收費，也不會有 Google 通知，見 `docs/gcp_billing_audit_20260428.md` 第 6 節。

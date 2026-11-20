@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const { fetchHotCB, taipeiTodayStr } = require("../src/utils/cb-fetcher");
 const {
+  snapshotExists,
   saveSnapshotToCloud,
   updateMasterMetadata,
 } = require("../src/utils/hot-cb-cloud");
@@ -28,8 +29,17 @@ const ROUND_OFFSET_HOURS = 12;
 (async () => {
   const isCloud = process.argv.includes("--cloud");
   const isSnapshot = process.argv.includes("--snapshot");
+  const roundDate = taipeiTodayStr(
+    new Date(Date.now() - ROUND_OFFSET_HOURS * 3600 * 1000),
+  );
 
   try {
+    // 這一輪的快照已在雲端就不再連櫃買：前一班寫過了，後面幾班被櫃買擋 (403) 也不該報失敗
+    if (isCloud && !isSnapshot && (await snapshotExists(roundDate))) {
+      console.log(`⏭️  [HotCB] ${roundDate} 的快照已在雲端，這一班不用再抓。`);
+      return;
+    }
+
     const result = await fetchHotCB();
     const output = result.data ? result : { source: "tpex", data: result };
 
@@ -48,9 +58,6 @@ const ROUND_OFFSET_HOURS = 12;
       await updateMasterMetadata(output.data);
     }
 
-    const roundDate = taipeiTodayStr(
-      new Date(Date.now() - ROUND_OFFSET_HOURS * 3600 * 1000),
-    );
     if (output.dataDate < roundDate) {
       const msg = `櫃買 ${roundDate} 的檔還沒出，最新是 ${output.dataDate}。`;
       if (process.argv.includes("--final")) {
